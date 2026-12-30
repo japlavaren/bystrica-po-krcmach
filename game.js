@@ -104,7 +104,6 @@ const SCOOTER_LINES = [
   'Kolobežka patrí na ihrisko, ty kokot!',
   'Vyjebaná kolobežka! Ani ju nepočuť, ani nevidno!',
   'Mal si ísť pešo, kokot kolobežkový!',
-  'Vybila sa ti baterka? Lebo mne práve nie!',
   'Aj ja som mal kolobežku. Keď som mal päť!',
   'Prilbu nemáš, rozum nemáš, a už ani kolobežku!',
   'Debil na kolobežke! Kde máš blinker?',
