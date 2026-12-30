@@ -690,8 +690,8 @@ function say(text, clip) {
  */
 function talking() { return clock < run.lineEnd; }
 
-/** Burps and farts heard after an order; these words show only when there is no sound. */
-const NOISES = [...Array(6).fill('Grg!'), ...Array(6).fill('Prd!')];
+/** Burps heard after an order; the word shows only when there is no sound. */
+const NOISES = Array(12).fill('Grg!');
 /** Lines said only in the historic centre. */
 const CENTRE_LINES = ['Pešia zóna? Ja mám predsa štyri kolesá!'];
 /** All lines by the prefix of their recordings. @type {Record<string, string[]>} */
@@ -745,7 +745,7 @@ function react(prefix) {
 }
 
 /**
- * Burp or fart after an order and then say a line; both wait for the end of the current line.
+ * Burp after an order and then say a line; both wait for the end of the current line.
  * @param {string} prefix group of the line
  * @returns {void}
  */
