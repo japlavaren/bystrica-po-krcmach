@@ -424,6 +424,7 @@ export class World {
       const size = Math.abs(area), mid = (low + high) / 2, { w, r } = this.chunk(cx, cz), box = orientedBox(p), zone = district(cx, cz), old = zone === 'square' || zone === 'old';
       const style = buildingStyle(kind, h, size, old), sides = this.walls(p, area > 0), front = this.front(sides);
       this.data.buildings[id][4] = style;
+      if (kind === 'roof') { this.canopy(w, r, p, sides, mid + h, low, [cx, cz]); return; }
       if (name === 'Hodinová veža') { this.clockTower(w, r, box, low, mid); return; }
       if (name === 'Múzeum SNP') { this.museum(w, r, p, box, low, mid); return; }
       const top = mid + h, church = kind === 'church' || kind === 'cathedral', shed = h < 4 && size < 400;
@@ -506,6 +507,29 @@ export class World {
       if (v < score) { score = v; best = i; }
     });
     return best;
+  }
+
+  /**
+   * Build an open shelter that cars can drive under: a roof with an edge, standing on thin posts.
+   * @param {Builder} w
+   * @param {Builder} r
+   * @param {number[]} p
+   * @param {Wall[]} sides
+   * @param {number} top
+   * @param {number} low
+   * @param {number[]} centre
+   * @returns {void}
+   */
+  canopy(w, r, p, sides, top, low, centre) {
+    const edge = new THREE.Color(0xe4e2dc), post = new THREE.Color(0x6d7072), used = /** @type {number[][]} */ ([]);
+    for (const q of sides) this.storey(w, q, top - 0.4, top, 'blank', 1, 0, edge);
+    this.cap(r, p, top, new THREE.Color(0x8d8a84));
+    for (let i = 0; i < p.length; i += 2) {
+      const l = Math.hypot(centre[0] - p[i], centre[1] - p[i + 1]) || 1, x = p[i] + (centre[0] - p[i]) / l * 0.4, z = p[i + 1] + (centre[1] - p[i + 1]) / l * 0.4;
+      if (used.some(([a, b]) => Math.hypot(a - x, b - z) < 3) || this.road(x, z, 0)) continue;
+      used.push([x, z]);
+      this.slab(r, { x, z, ux: 1, uz: 0 }, 0, 0, 0.1, 0.1, low - 0.5, top - 0.2, post);
+    }
   }
 
   /**

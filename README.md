@@ -20,10 +20,11 @@ Začínaš pri Europa SC a postupne navštíviš sedem krčiem:
 6. Pod Lampou
 7. Zlatá rudlovská krčmička
 
-- Jedno pivo pridá 0,5 ‰. Pri 4 ‰ ti už krčmár nenaleje.
-- Vyhráš, keď v poslednej krčme dosiahneš 3 ‰.
+- Jedno pivo pridá 0,5 ‰. Viac ako 5 ‰ mať nemôžeš, potom ti už krčmár nenaleje.
+- Vyhráš, keď v poslednej krčme dosiahneš 5 ‰. Cestou do nej rýchlejšie vytriezvieš na 4,4 ‰, takže ťa tam čakajú aspoň dve pivá.
 - Čipsy, korbáčik alebo kebab promile neznížia, ale volant bude chvíľu lepšie poslúchať.
 - Na jednom mieste zješ najviac dva kebaby.
+- Po objednaní piva alebo kebabu auto stojí, kým neskončí hláška.
 - Rozbité auto ťa stojí 500 bodov.
 
 ## Ovládanie

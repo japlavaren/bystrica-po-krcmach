@@ -22,7 +22,7 @@ button:focus-visible{outline:3px solid var(--beer);outline-offset:2px}
 #target{font-size:23px;overflow-wrap:anywhere}
 #stats{position:fixed;left:12px;bottom:12px;display:flex;gap:16px;align-items:end;background:var(--deep);padding:10px 16px;border-radius:12px}
 #stats span{display:block;font-size:13px}#stats .big{font-size:27px;white-space:nowrap}
-#mini{position:fixed;right:12px;top:12px;width:180px;height:180px;border-radius:50%;border:4px solid var(--foam);cursor:pointer}
+#mini{position:fixed;right:12px;top:12px;width:clamp(180px,min(20vw,36vh),300px);aspect-ratio:1;border-radius:50%;border:4px solid var(--foam);cursor:pointer}
 #toast{white-space:pre-line;position:fixed;left:50%;top:24%;transform:translateX(-50%);font-size:clamp(22px,4vw,34px);text-align:center;text-shadow:0 3px 0 var(--deep),0 0 14px #000a;pointer-events:none;width:min(90%,700px)}
 #line{position:fixed;left:50%;top:38%;transform:translateX(-50%);width:min(90%,620px);text-align:center;font-size:19px;font-style:italic;color:var(--beer);text-shadow:0 2px 0 var(--deep),0 0 10px #000c;pointer-events:none}
 #snacks{display:flex;gap:8px;justify-content:center;margin-top:10px}#snacks[hidden]{display:none}
@@ -51,12 +51,24 @@ progress{width:100%;height:14px;accent-color:var(--beer)}
 #mini{width:100px;height:100px;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right))}
 #top{top:calc(12px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));max-width:min(260px,calc(100% - 136px));padding:7px 12px;font-size:13px}#target{font-size:19px}
 #stats{top:calc(94px + env(safe-area-inset-top));bottom:auto;left:calc(12px + env(safe-area-inset-left));right:auto;gap:12px;padding:6px 12px}
-#stats span{font-size:11px}#stats .big{font-size:18px}#stats>:nth-child(3),#stats>:nth-child(6),#stats>:nth-child(7){display:none}
+#stats span{font-size:11px}#stats .big{font-size:18px}#stats>:nth-child(5){display:none}
 #bar{bottom:calc(12px + env(safe-area-inset-bottom));width:min(300px,100vw - 404px);padding:10px}#barname{font-size:19px!important;margin-bottom:8px!important}#beer{min-height:56px;padding:8px 24px}#snacks button{min-height:50px}
 #toast{font-size:20px;top:18%}#line{font-size:16px;top:33%}
 .screen{padding:16px max(20px,env(safe-area-inset-left))}.screen>div{max-width:560px}.screen h1,.screen h2{font-size:34px}.screen p{margin:8px 0;font-size:14px;line-height:1.35}
-#start,#again{position:sticky;bottom:0}
+#buttons,#again{position:sticky;bottom:0}
 }
+#endstats{font-size:20px;gap:4px 24px}#endstats dd{font-weight:900}
+#buttons{display:flex;flex-wrap:wrap;gap:10px}
+#how{border:2px solid #fff8ea90}
+#guide{position:fixed;inset:0;display:flex;padding:12px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left));background:#0009;overflow:auto;touch-action:auto}
+#guidebox{margin:auto;width:min(1100px,100%);background:var(--red);border-radius:20px;padding:clamp(16px,3vw,32px)}
+#guidecols{display:grid;grid-template-columns:1fr 1fr;gap:12px 36px;margin:0 0 20px}
+#guidebox h2{font-size:clamp(22px,3.4vw,34px)}
+#guidebox dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 18px;margin:16px 0 0;font-size:19px;line-height:1.35;align-content:start}
+#guidebox dl.touch{display:none}
+#guidego{display:block;width:100%;position:sticky;bottom:0}
+@media(max-width:700px) and (orientation:portrait){#guidecols{grid-template-columns:1fr}}
+@media(pointer:coarse){#guidebox dl.touch{display:grid}#guidebox{padding:14px 16px}#guidecols{gap:12px 24px;margin-bottom:12px}#guidebox dl{margin-top:8px;font-size:14px;gap:4px 12px}#guidego{font-size:20px;padding:8px}}
 @media(pointer:coarse) and (orientation:portrait){
 #tools{top:calc(120px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));grid-auto-flow:row}
 #bar{bottom:auto;top:calc(150px + env(safe-area-inset-top));left:12px;transform:none;width:calc(100% - 128px);max-width:300px}#beer{width:100%;font-size:20px;padding:8px}#snacks button{flex:1;padding:8px 4px}
@@ -69,15 +81,13 @@ progress{width:100%;height:14px;accent-color:var(--beer)}
 <div id="hud" hidden>
   <div id="touch"><div id="stick"><div class="base"><span>Plyn</span><span>Brzda</span><i></i><i></i><div class="knob"></div></div></div></div>
   <div id="top"><div id="street">Europa SC</div><div id="target" class="big"></div><div id="dist"></div></div>
-  <canvas id="mini" width="360" height="360" aria-label="Minimapa, kliknutím otvoríš mapu"></canvas>
+  <canvas id="mini" width="600" height="600" aria-label="Minimapa, kliknutím otvoríš mapu"></canvas>
   <div id="stats">
     <div><span>km/h</span><div id="speed" class="big">0</div></div>
     <div><span>Promile</span><div id="prom" class="big">0,00</div></div>
-    <div><span>Volant</span><div id="hand" class="big">100 %</div></div>
     <div><span>Pivá</span><div id="beers" class="big">0</div></div>
     <div><span>Krčmy</span><div id="count" class="big">0/7</div></div>
     <div><span>Body</span><div id="score" class="big">0</div></div>
-    <div><span>Auto</span><div id="health" class="big">100 %</div></div>
   </div>
   <div id="bar" hidden><div id="barname" class="big" style="display:block;font-size:24px;margin:0 0 10px"></div>
     <button id="beer" class="go">Dať si pivo (E)</button>
@@ -87,16 +97,28 @@ progress{width:100%;height:14px;accent-color:var(--beer)}
 <div id="line" aria-live="off"></div>
 <div id="toast" class="big" role="status"></div>
 <div id="map" hidden><canvas id="mapc" aria-label="Mapa mesta"></canvas><button id="mapx">Zavrieť mapu</button></div>
+<div id="guide" hidden><div id="guidebox" role="dialog" aria-modal="true" aria-label="Ako sa hrá">
+  <div id="guidecols">
+    <div><h2>Ako sa hrá</h2>
+      <dl><dt>Cieľ</dt><dd>Obíď 7 krčiem a v každej si daj aspoň jedno pivo. Vyhráš, keď v poslednej dosiahneš 5 promile.</dd>
+        <dt>Navigácia</dt><dd>Mapa vpravo hore. Červená čiara ťa vedie do ďalšej krčmy.</dd>
+        <dt>Pivo</dt><dd>Zastav v žltom kruhu a objednaj si<span class="mouse"> klávesom E</span>.</dd>
+        <dt>Promile</dt><dd>Čím viac promile, tým horšie auto poslúcha.</dd>
+        <dt>Jedlo</dt><dd>Čipsy a korbáčik v krčme, kebab na zelených bodoch mapy. Promile ostanú, ale volant chvíľu poslúcha lepšie.</dd>
+        <dt>Auto</dt><dd>Keď ho rozbiješ, stratíš 500 bodov.</dd></dl></div>
+    <div><h2>Ovládanie</h2>
+      <dl class="mouse"><dt>W A S D</dt><dd>jazda, fungujú aj šípky</dd><dt>Medzerník</dt><dd>ručná brzda</dd><dt>E</dt><dd>pivo alebo kebab, keď zastavíš</dd><dt>R, F</dt><dd>čipsy, korbáčik v krčme</dd><dt>M</dt><dd>mapa</dd><dt>H</dt><dd>návrat auta na cestu</dd><dt>T</dt><dd>zvuk</dd><dt>Esc</dt><dd>pauza</dd></dl>
+      <dl class="touch"><dt>Joystick</dt><dd>do strán zatáčaš, hore plyn, dole brzda; keď stojíš a držíš dole, cúvaš</dd><dt>Tlačidlá</dt><dd>pivo a jedlo si objednáš ťuknutím, keď zastavíš</dd><dt>Minimapa</dt><dd>ťuknutím otvoríš veľkú mapu</dd><dt>Na cestu</dt><dd>vráti auto na cestu</dd></dl></div>
+  </div>
+  <button id="guidego" class="go">Ideme!</button></div></div>
 <section id="intro" class="screen"><div>
   <h1>Bystrica po krčmách</h1>
-  <p>Začínaš pri Europa SC. Prvé pivo je v Bernardovom dvore, potom Klubovňa, Mefisto, Bosorka, Krčmička Gól, Pod Lampou a nakoniec Zlatá rudlovská krčmička. V každej aspoň jedno pivo, pokojne aj viac. Čím viac promile, tým horšie auto poslúcha. Pomôžu čipsy alebo korbáčik v krčme a kebab (zelené body na mape): promile ostanú, ale volant poslúcha lepšie, kým nevyhladneš. Vyhráš, keď v poslednej krčme dosiahneš 3 promile. Rozbité auto ťa stojí 500 bodov.</p>
-  <dl class="touch"><dt>Joystick</dt><dd>do strán zatáčaš, hore plyn, dole brzda; keď stojíš a držíš dole, cúvaš</dd></dl>
-  <dl class="mouse"><dt>W A S D</dt><dd>jazda, fungujú aj šípky</dd><dt>Medzerník</dt><dd>ručná brzda</dd><dt>E</dt><dd>pivo alebo kebab, keď zastavíš</dd><dt>R, F</dt><dd>čipsy, korbáčik v krčme</dd><dt>M</dt><dd>mapa</dd><dt>H</dt><dd>návrat auta na cestu</dd><dt>T, Esc</dt><dd>zvuk, pauza</dd></dl>
+  <p>Sadni za volant a obíď sedem krčiem v skutočnej Banskej Bystrici. V každej ťa čaká pivo.</p>
   <div id="loading"><span id="loadtext">Načítavam mesto…</span><progress id="prog" max="100" value="0"></progress></div>
-  <button id="start" class="go" hidden>Ide sa na pivo</button>
+  <div id="buttons"><button id="start" class="go" hidden>Ide sa na pivo</button><button id="how" hidden>Ako sa hrá</button></div>
   <p class="fine">Len v hre. Naozaj si zavolaj taxík. Hlas vytvoril počítač (Supertonic 3). Grgy: <a href="https://commons.wikimedia.org/wiki/File:Burping10.ogg">Jeuwre</a>, <a href="https://commons.wikimedia.org/wiki/File:Burp.opus">HoTxStrike</a>, <a href="https://commons.wikimedia.org/wiki/File:Roaring_Burps.ogg">Yukterez</a> a Jason135 (<a href="https://commons.wikimedia.org/wiki/File:Burping_4.ogg">1</a>, <a href="https://commons.wikimedia.org/wiki/File:Burping_6.ogg">2</a>, <a href="https://commons.wikimedia.org/wiki/File:Burping_7.ogg">3</a>, <a href="https://commons.wikimedia.org/wiki/File:Burping_8.ogg">4</a>), <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, zostrihané.<br>Mapa a krčmy © prispievatelia <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, terén <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>. Výšky väčšiny budov a fasády sú odhad. Zdrojový kód je na <a href="https://github.com/japlavaren/bystrica-po-krcmach" target="_blank" rel="noopener">GitHube</a>.</p>
 </div></section>
-<section id="end" class="screen" hidden><div><h2 id="endtitle"></h2><p id="endtext"></p><button id="again" class="go">Ešte jedno kolo</button></div></section>
+<section id="end" class="screen" hidden><div><h2 id="endtitle"></h2><p id="endtext"></p><dl id="endstats"></dl><button id="again" class="go">Ešte jedno kolo</button></div></section>
 <script type="module" src="game.js"></script>
 </body>
 </html>

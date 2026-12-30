@@ -9,9 +9,12 @@ import { detail } from './shape.js';
 /** @typedef {{x:number,y:number,z:number,a:number,v:number,px?:number,pz?:number}} Shoved */
 /** @typedef {{mesh:THREE.Group,x:number,y:number,z:number,a:number,v:number,from:number,to:number,police:boolean,chase:boolean,since:number,tries:number,path:number[],think:number,lost:number,px?:number,pz?:number}} Npc */
 
-const BEER = 0.5, DRUNK = 3, LIMIT = 4;
+/** Promile added by a beer, and the most the player can have; reaching it in the last pub wins. */
+const BEER = 0.5, DRUNK = 5;
 /** Promile lost per second of driving. */
 const SOBERING = 0.001;
+/** On the way to the last pub promile above `to` fall by `rate` per metre, so that at least two beers are left to drink there. The way is about 260 m at least. */
+const LAST_LEG = { to: 4.4, rate: 0.003 };
 /** Food steadies the driving without lowering promile: most relief that can add up, and relief lost per second of driving. */
 const FED_MAX = 2, HUNGER = 0.004;
 /** Pub snacks by key: how much promile they make up for behind the wheel. */
@@ -264,13 +267,20 @@ function makeCar(color, police, stripe = 0x1f8a3b) { const g = buildCar(color, p
  */
 function makeHero() { const g = buildHero(0xd32f23, 'BB PIVO'); scene.add(g); return g; }
 
+/** Weight of the message on the screen: 0 a trifle, 1 common, 2 from the police. */
+let toastWeight = 0;
+
 /**
- * Show a short message in the middle of the screen.
+ * Show a short message in the middle of the screen, unless a more important one is still there.
  * @param {string} text
  * @param {number} seconds
+ * @param {number} weight 0 a trifle, 1 common, 2 from the police
  * @returns {void}
  */
-function toast(text, seconds = 2.6) { $('toast').textContent = text; run.toast = clock + seconds; }
+function toast(text, seconds = 2.6, weight = 1) {
+  if (clock < run.toast && weight < toastWeight) return;
+  $('toast').textContent = text; run.toast = clock + seconds; toastWeight = weight;
+}
 
 /**
  * Let the browser paint before the next heavy step.
@@ -491,29 +501,37 @@ function reset(saved = null) {
 
 /**
  * Switch between intro, play, pause and end screens.
- * @param {'intro'|'play'|'pause'|'end'} next
+ * @param {'intro'|'guide'|'play'|'pause'|'end'} next
  * @returns {void}
  */
 function setMode(next) {
   mode = next;
-  $('hud').hidden = next !== 'play'; $('intro').hidden = !(next === 'intro' || next === 'pause'); $('end').hidden = next !== 'end';
+  $('hud').hidden = !(next === 'play' || next === 'guide'); $('guide').hidden = next !== 'guide'; $('intro').hidden = !(next === 'intro' || next === 'pause'); $('end').hidden = next !== 'end';
+  $('how').hidden = next !== 'pause';
   $('start').textContent = next === 'pause' ? 'Pokračovať' : 'Ide sa na pivo';
   release();
-  if (next !== 'play') { hush(); $('toast').textContent = ''; if (sound) sound.gain.gain.value = 0; }
+  if (next !== 'play') { hush(); $('toast').textContent = ''; run.toast = 0; if (sound) sound.gain.gain.value = 0; }
 }
 
 /**
  * Finish the run and show its result.
  * @param {string} title
  * @param {string} text
+ * @param {number} bonus points for the time and the state of the car, already in the score
  * @returns {void}
  */
-function finish(title, text) {
+function finish(title, text, bonus) {
   let best = run.score;
   try { best = Math.max(best, Number(localStorage.getItem('bystrica-best')) || 0); localStorage.setItem('bystrica-best', String(best)); } catch { /* storage is optional */ }
   const m = Math.floor(run.time / 60), s = String(Math.floor(run.time % 60)).padStart(2, '0');
   $('endtitle').textContent = title;
-  $('endtext').textContent = `${text} Krčmy: ${pubs.filter(p => p.done).length}/${GOAL}. Zrazení: ${run.hits}. Čas: ${m}:${s}. Body: ${run.score}. Tvoj rekord: ${best}.`;
+  $('endtext').textContent = text;
+  const rows = { 'Vypité pivá': run.beers, 'Krčmy': `${pubs.filter(p => p.done).length}/${GOAL}`, 'Zrazení': run.hits, 'Čas': `${m}:${s}`, 'Bonus za čas a stav auta': bonus, 'Body': run.score, 'Tvoj rekord': best };
+  $('endstats').replaceChildren(...Object.entries(rows).flatMap(([name, value]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = name; dd.textContent = String(value);
+    return [dt, dd];
+  }));
   setMode('end');
 }
 
@@ -543,21 +561,24 @@ function parkedAt() { return obstacle() ? undefined : pubHere(); }
 
 /**
  * Drink a beer in the pub where the car is parked. The first beer moves the
- * story on; the last pub ends it once the player is completely drunk.
+ * story on; the last pub ends the story once the player is completely drunk,
+ * with a burp and a beer line over the result.
  * @returns {void}
  */
 function drink() {
   const pub = mode === 'play' && !mapOpen ? parkedAt() : undefined;
   if (!pub) return;
-  if (pub.done && run.prom + BEER > LIMIT) { toast('Krčmár ti už nenaleje. Choď sa previezť.'); return; }
-  run.prom = Math.min(LIMIT, run.prom + BEER); run.score += 100; run.beers++; digest('nb');
+  if (pub.done && run.prom + BEER > DRUNK) { toast('Krčmár ti už nenaleje. Choď sa previezť.'); return; }
+  const final = pub === pubs[pubs.length - 1];
+  run.prom = Math.min(DRUNK, run.prom + BEER); run.score += 100; run.beers++; digest('nb');
   if (pub.done) { toast('Ešte jedno! +100 bodov'); return; }
-  if (pub === pubs[pubs.length - 1]) {
+  if (final) {
     if (run.prom < DRUNK) { toast('Ešte nie si úplne opitý. Daj si ďalšie!'); return; }
     pub.done = true;
     const bonus = Math.round(run.health) * 5 + Math.max(0, 1200 - Math.floor(run.time));
     run.score += bonus;
-    finish('Si úplne opitý', `V Zlatej rudlovskej krčmičke si zaspal na stole. Kľúče ti zobrala Milka, domov ideš taxíkom. Vypité pivá: ${run.beers}. Bonus za čas a stav auta: ${bonus}.`);
+    finish('Si úplne opitý', 'V Zlatej rudlovskej krčmičke si zaspal na stole. Kľúče ti zobrala Milka, domov ideš taxíkom.', bonus);
+    digest('nb');
     return;
   }
   pub.done = true;
@@ -687,7 +708,7 @@ async function playClip(clip, text) {
       if (!res.ok) throw new Error(`${clip}: HTTP ${res.status}`);
       clips.set(clip, await ctx.decodeAudioData(await res.arrayBuffer()));
     }
-    if (id !== clipId || muted || mode !== 'play') return;
+    if (id !== clipId || muted || (mode !== 'play' && mode !== 'end')) return;
     const node = ctx.createBufferSource(), gain = ctx.createGain();
     node.buffer = clips.get(clip) || null; gain.gain.value = 1.4;
     node.connect(gain).connect(ctx.destination);
@@ -787,6 +808,12 @@ function digest(groups) {
 }
 
 /**
+ * Tell whether the player is still busy with a beer or a kebab: its line waits or is being said. The car stands meanwhile.
+ * @returns {boolean}
+ */
+function dining() { return /[kb]/.test(waiting) || (/[kb]/.test(saying) && talking()); }
+
+/**
  * Tell whether the car is next to the clock tower at the top of the main square.
  * @returns {boolean}
  */
@@ -816,7 +843,7 @@ function wreck() {
 function crash(speed) {
   if (speed < 3 || clock - run.hitAt < 0.5) return;
   run.hitAt = clock; run.health = Math.max(0, run.health - speed * 1.1);
-  if (speed > HARD || run.health <= 0) wreck(); else toast('Ťuk!', 1);
+  if (speed > HARD || run.health <= 0) wreck(); else toast('Ťuk!', 1, 0);
 }
 
 /**
@@ -891,10 +918,10 @@ function serve() { if (Math.abs(car.v) > 3 && $('beer').textContent.startsWith('
 function label(text) { return TOUCH ? text.replace(/ \((E|R|F|medzerník)\)/, '') : text; }
 
 /**
- * Put the car back on the road unless the police are chasing it.
+ * Put the car back on the road unless the police are chasing it or the player is having a beer or a kebab.
  * @returns {void}
  */
-function unstick() { if (npcs.some(q => q.chase)) toast('Počas naháňačky nie!'); else toRoad(); }
+function unstick() { if (dining()) return; if (npcs.some(q => q.chase)) toast('Počas naháňačky nie!'); else toRoad(); }
 
 /**
  * Tell whether moving one car to a new spot drives it into another car. Moving apart is always allowed, so touching cars can separate.
@@ -986,6 +1013,33 @@ function shoved(dt) {
   }
 }
 
+/** Points of the car body checked against walls: metres forward and to the side. */
+const BODY = [[2, 0.8], [2, 0], [2, -0.8], [0, 0.8], [0, -0.8], [-2, 0.8], [-2, 0], [-2, -0.8]];
+
+/**
+ * Tell whether the player's car standing at a place would touch a building.
+ * @param {number} x
+ * @param {number} z
+ * @param {number} a heading
+ * @returns {boolean}
+ */
+function inWall(x, z, a) {
+  const s = Math.sin(a), c = Math.cos(a);
+  return BODY.some(([f, r]) => world.blocked(x + s * f + c * r, z + c * f - s * r));
+}
+
+/**
+ * Move the player's car to the nearest free place when turning, a shove or a return to the road put it into a building.
+ * @returns {void}
+ */
+function leaveWall() {
+  if (!inWall(car.x, car.z, car.a)) return;
+  for (let r = 0.1; r < 60; r += r < 2 ? 0.1 : 1) for (let i = 0; i < 24; i++) {
+    const x = car.x + Math.sin(i * Math.PI / 12) * r, z = car.z + Math.cos(i * Math.PI / 12) * r;
+    if (!inWall(x, z, car.a)) { car.x = x; car.z = z; return; }
+  }
+}
+
 /**
  * Bounce the player's car off a building: throw it away from the wall and keep only the speed along the wall.
  * One such impact damages the car but never wrecks it outright.
@@ -1017,7 +1071,7 @@ function bounce(x, z) {
 function drive(dt) {
   /** @type {(...k:string[])=>boolean} Tell whether any listed key is held. */
   const on = (...k) => k.some(c => keys.has(c));
-  const stop = clock < run.stopped, push = stick.push, hand = stop || braking || on('Space');
+  const stop = clock < run.stopped || dining(), push = stick.push, hand = stop || braking || on('Space');
   if (braking && Math.abs(car.v) < 0.3 && push <= 0 && !on('KeyW', 'ArrowUp')) braking = false;
   held = push < 0 && Math.abs(car.v) < 0.3 ? held + dt : car.v < -0.3 && push < 0 ? 1 : 0;
   const gas = stop || braking ? 0 : on('KeyW', 'ArrowUp') ? 1 : Math.max(0, push), back = stop || braking ? 0 : on('KeyS', 'ArrowDown') ? 1 : Math.max(0, -push);
@@ -1035,14 +1089,13 @@ function drive(dt) {
   const sx = Math.sin(car.a), cz = Math.cos(car.a), slide = Math.hypot(car.px, car.pz), keep = slide ? Math.max(0, 1 - 12 * dt / slide) : 0;
   car.px *= keep; car.pz *= keep;
   const x = car.x + (sx * car.v + car.px) * dt, z = car.z + (cz * car.v + car.pz) * dt;
-  /** @type {(px:number,pz:number)=>boolean} Tell whether the car body at a position touches a building. */
-  const hits = (px, pz) => [[2, 0.8], [2, -0.8], [-2, 0.8], [-2, -0.8]].some(([f, s]) => world.blocked(px + sx * f + cz * s, pz + cz * f - sx * s));
   const rammed = [...npcs, ...world.cars].find(n => rams(car, x, z, n));
   const t = world.t, edge = x < t.x0 + 25 || z < t.z0 + 25 || x > world.maxX - 25 || z > world.maxZ - 25;
   if (edge) { car.v *= -0.3; toast('Tu mapa končí. Krčmy sú na druhej strane.'); }
-  else if (hits(x, z) && !hits(car.x, car.z)) bounce(x, z);
+  else if (inWall(x, z, car.a)) bounce(x, z);
   else if (rammed) bump(rammed);
   else { car.x = x; car.z = z; }
+  leaveWall();
   car.y += (world.surface(car.x, car.z, car.y) - car.y) * Math.min(1, dt * 14);
 }
 
@@ -1063,7 +1116,7 @@ function traffic(dt) {
           for (const o of npcs) Object.assign(o, { chase: false, path: [] });
           waiting = 'g'; run.praised++; run.stopped = clock + 20;
           respawn(n);
-          toast('Zastavila ťa štátna polícia', 5);
+          toast('Zastavila ťa štátna polícia', 5, 2);
           continue;
         }
         // A patrol left behind cuts the player off: it comes from the front, ten times at most.
@@ -1253,7 +1306,7 @@ function knock(w) {
   if (stop) cityStop();
   else react(w.ride === 'bike' ? 'c' : w.ride === 'scooter' ? 's' : 'p');
   if (w.ride === 'bike') {
-    toast(`Cyklista +${points} bodov${note}`, stop ? 5 : 3.5);
+    toast(`Cyklista +${points} bodov${note}`, stop ? 5 : 3.5, stop ? 2 : 1);
     if (stop || cityStage() || inCentre() || npcs.some(n => n.chase)) return;
     if (run.praised >= STATE_POLICE_LINES.length && Math.random() >= STATE_POLICE) return;
     const cops = npcs.filter(n => n.police).sort((a, b) => Math.hypot(a.x - car.x, a.z - car.z) - Math.hypot(b.x - car.x, b.z - car.z)).slice(0, 2);
@@ -1263,7 +1316,7 @@ function knock(w) {
     }
     return;
   }
-  if (moving) toast(`${w.ride ? 'Kolobežkár' : 'Chodec'} +${points} bodov${note}`, stop ? 5 : w.ride ? 2 : 1.2);
+  if (moving) toast(`${w.ride ? 'Kolobežkár' : 'Chodec'} +${points} bodov${note}`, stop ? 5 : w.ride ? 2 : 1.2, stop ? 2 : 1);
 }
 
 /**
@@ -1354,11 +1407,12 @@ function look(dt) {
 }
 
 /**
- * Draw the rotating minimap.
+ * Draw the rotating minimap in units of 360 per side, whatever the size of the canvas.
  * @returns {void}
  */
 function minimap() {
   const g = $('mini').getContext('2d'), k = 0.75, t = world.t;
+  g.setTransform(g.canvas.width / 360, 0, 0, g.canvas.height / 360, 0, 0);
   g.save(); g.fillStyle = '#a9c48a'; g.fillRect(0, 0, 360, 360);
   g.translate(180, 220); g.rotate(car.a - Math.PI); g.scale(k, k); g.translate(-car.x, -car.z);
   g.drawImage(atlas, t.x0, t.z0, world.maxX - t.x0, world.maxZ - t.z0);
@@ -1370,7 +1424,6 @@ function minimap() {
     const d = Math.hypot(x - car.x, z - car.z), f = Math.min(1, 185 / (d || 1));
     g.fillStyle = c; g.beginPath(); g.arc(car.x + (x - car.x) * f, car.z + (z - car.z) * f, r, 0, 7); g.fill();
   };
-  for (const p of pubs) if (!p.done && (p === goal)) dot(p.x, p.z, p === goal ? 17 : 10, '#b5281f');
   for (const n of npcs) if (n.police && (n.chase || Math.hypot(n.x - car.x, n.z - car.z) < 185)) dot(n.x, n.z, 12, '#2457ff');
   const far = kebabs.map(q => Math.hypot(q.x - car.x, q.z - car.z)), closest = Math.min(...far);
   kebabs.forEach((q, i) => { if (far[i] < 185 || far[i] === closest) dot(q.x, q.z, 13, '#1f9d4d'); });
@@ -1466,11 +1519,9 @@ function hud() {
   if (!under) $('street').textContent = 'Mimo cesty'; else if (under.s.name) $('street').textContent = under.s.name;
   if (goal) { const d = Math.hypot(goal.x - car.x, goal.z - car.z); $('dist').textContent = d < 12.5 ? 'Si na mieste' : d < 1000 ? `${Math.round(d / 10) * 10} m vzdušnou čiarou` : `${(d / 1000).toFixed(1).replace('.', ',')} km vzdušnou čiarou`; }
   $('speed').textContent = Math.round(Math.abs(car.v) * 3.6);
-  $('hand').textContent = `${Math.round(100 - tipsy() / 3 * 100)} %`;
   $('prom').textContent = run.prom.toFixed(2).replace('.', ',');
   $('count').textContent = `${pubs.filter(p => p.done).length}/${GOAL}`;
   $('score').textContent = run.score;
-  $('health').textContent = `${Math.ceil(run.health)} %`;
   const pub = pubHere(), food = kebabHere(), wait = obstacle();
   for (const k of kebabs) if (k.eaten && Math.hypot(car.x - k.x, car.z - k.z) > 30) k.eaten = 0;
   $('bar').hidden = !pub && !food;
@@ -1478,7 +1529,7 @@ function hud() {
   $('beers').textContent = run.beers;
   if (food) { $('barname').textContent = food.name; $('beer').textContent = label(Math.abs(car.v) > 3 ? 'Zastav (medzerník)' : food.eaten >= KEBAB.most ? 'Si plný!' : 'Dať si kebab (E)'); }
   if (goal) /** @type {THREE.MeshBasicMaterial} */ (goal.beam.material).opacity = Math.min(0.45, Math.max(0, Math.hypot(goal.x - camera.position.x, goal.z - camera.position.z) - 12) / 60);
-  if (pub && !food) { $('barname').textContent = pub.name; $('beer').textContent = label(wait || (pub.done && run.prom + BEER > LIMIT ? 'Pivo ti už nenaleje' : pub.done ? 'Dať si ďalšie (E)' : 'Dať si pivo (E)')); }
+  if (pub && !food) { $('barname').textContent = pub.name; $('beer').textContent = label(wait || (pub.done && run.prom + BEER > DRUNK ? 'Pivo ti už nenaleje' : pub.done ? 'Dať si ďalšie (E)' : 'Dať si pivo (E)')); }
 }
 
 /**
@@ -1501,6 +1552,7 @@ function tick(dt) {
   if (mode === 'play' && !mapOpen) {
     run.time += dt;
     if (Math.abs(car.v) > 2) { run.prom = Math.max(0, run.prom - SOBERING * dt); run.fed = Math.max(0, run.fed - HUNGER * dt); }
+    if (goal === pubs[pubs.length - 1] && !pubHere() && run.prom > LAST_LEG.to) run.prom = Math.max(LAST_LEG.to, run.prom - LAST_LEG.rate * Math.abs(car.v) * dt);
     drive(dt);
     if (mode === 'play') { traffic(dt); shoved(dt); walk(dt); }
     if (mode === 'play') { hud(); engine(); }
@@ -1514,8 +1566,15 @@ function tick(dt) {
     // The police let the car go when they have said their line.
     if (clock < run.stopped && !/[gm]/.test(waiting) && !(/[gm]/.test(saying) && talking())) run.stopped = clock;
   } else if (mode === 'intro') traffic(dt);
+  else if (mode === 'end' && !talking()) {
+    $('line').textContent = '';
+    if (waiting) { const next = waiting[0]; waiting = waiting.slice(1); sayFrom(next); }
+  }
   if (clock > run.toast) $('toast').textContent = '';
 }
+
+/** How much the speed over 50 km/h clears the drunken blur, 0 to 1; it changes gradually. */
+let sharp = 0;
 
 /**
  * Render the current frame, with the drunk effect when needed.
@@ -1530,8 +1589,9 @@ function draw(dt) {
     const s = Math.sin(car.a), k = Math.cos(car.a), x = car.x + s * 7 + k * 1.5, z = car.z + k * 7 - s * 1.5;
     place(state ? statePolice : cityPolice, { x, z, y: world.surface(x, z, car.y), a: car.a });
   }
-  if (mode === 'play') minimap();
-  const k = mode === 'intro' ? 0 : tipsy() / 1.6 * (calm ? 0.3 : 1);
+  if (mode === 'play' || mode === 'guide') minimap();
+  sharp += ((Math.abs(car.v) * 3.6 > 50 ? 1 : 0) - sharp) * Math.min(1, dt * 2.5);
+  const k = mode === 'intro' ? 0 : tipsy() / 1.6 * (calm ? 0.3 : 1) * (1 - 0.6 * sharp);
   if (k > 0.04) {
     blur.uniforms.k.value = k; blur.uniforms.t.value = clock;
     renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(post, camera);
@@ -1561,8 +1621,11 @@ function resize() {
   if (mapOpen) showMap(true);
 }
 
+/** Whether the popup with the rules and controls was closed since the page was loaded. */
+let guided = false;
+
 /**
- * Start or resume play from a user gesture.
+ * Start or resume play from a user gesture; the first start shows the guide.
  * @returns {void}
  */
 function play() {
@@ -1574,6 +1637,22 @@ function play() {
   } catch { /* the game works without sound */ }
   sound?.ctx.resume();
   if (TOUCH && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => { /* not every phone allows it */ });
+  if (guided) setMode('play'); else showGuide();
+}
+
+/**
+ * Freeze the game and show the rules and controls in one big popup.
+ * @returns {void}
+ */
+function showGuide() { setMode('guide'); hud(); $('guide').scrollTop = 0; $('guidego').focus({ preventScroll: true }); }
+
+/**
+ * Close the guide, do not show it again until the page is reloaded, and let the game run.
+ * @returns {void}
+ */
+function endGuide() {
+  if (mode !== 'guide') return;
+  guided = true;
   setMode('play');
 }
 
@@ -1583,6 +1662,7 @@ function play() {
  */
 function controls() {
   addEventListener('keydown', e => {
+    if (mode === 'guide') { if (e.code === 'Escape' && !e.repeat) endGuide(); return; }
     if (e.code === 'Escape' && !e.repeat) { if (mapOpen) showMap(false); else if (mode === 'play') setMode('pause'); else if (mode === 'pause') play(); return; }
     if (mode !== 'play') return;
     if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
@@ -1591,7 +1671,7 @@ function controls() {
     if (e.code === 'KeyE') order();
     if (e.code === 'KeyR' || e.code === 'KeyF') snack(e.code);
     if (e.code === 'KeyM') showMap(!mapOpen);
-    if (e.code === 'KeyT') { muted = !muted; if (muted) hush(); toast(muted ? 'Zvuk vypnutý' : 'Zvuk zapnutý', 1); }
+    if (e.code === 'KeyT') { muted = !muted; if (muted) hush(); toast(muted ? 'Zvuk vypnutý' : 'Zvuk zapnutý', 1, 2); }
     if (e.code === 'KeyH' && !mapOpen) unstick();
   });
   addEventListener('keyup', e => keys.delete(e.code));
@@ -1604,7 +1684,9 @@ function controls() {
   onPress('chips', () => snack('KeyR')); onPress('cheese', () => snack('KeyF')); onPress('beer', serve);
   onPress('unstick', unstick); onPress('pause', () => setMode('pause')); onPress('mini', () => showMap(true)); onPress('mapx', () => showMap(false));
   $('start').addEventListener('click', play);
-  $('again').addEventListener('click', () => { reset(); play(); });
+  $('how').addEventListener('click', () => { guided = false; play(); });
+  $('guidego').addEventListener('click', endGuide);
+  $('again').addEventListener('click', () => { hush(); reset(); play(); });
 }
 
 /**
