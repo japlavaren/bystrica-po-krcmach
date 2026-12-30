@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Bystrica po krčmách 3D</title>
+<meta name="claude:search" content="Prehliadačová 3D hra v slovenčine: jazda autom po skutočných uliciach Banskej Bystrice od krčmy ku krčme. Príbeh má sedem krčiem; v každej si hráč dá pivo, zvláda čoraz horšie riadenie a uniká polícii. Pub crawl driving game with an OpenStreetMap city.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito+Sans:wght@500;700;900&display=swap">
+<style>
+:root{--red:#b5281f;--deep:#4a0f12;--foam:#fff8ea;--beer:#ffc531}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100dvh;overflow:hidden;background:var(--deep);color:var(--foam);font:700 16px/1.45 "Nunito Sans",system-ui,sans-serif;color-scheme:dark;user-select:none;-webkit-user-select:none;touch-action:none}
+h1,h2,.big{font-family:"Titan One","Arial Black",sans-serif;font-weight:400;line-height:1.05;margin:0}
+[hidden]{display:none!important}
+canvas{display:block}
+#view{position:fixed;inset:0;width:100%;height:100%}
+button{font:inherit;color:inherit;border:0;border-radius:10px;min-height:44px;padding:8px 16px;background:var(--deep);cursor:pointer}
+button:focus-visible{outline:3px solid var(--beer);outline-offset:2px}
+.go{background:var(--beer);color:#351000;font:400 24px "Titan One","Arial Black",sans-serif;padding:12px 30px}
+#top{position:fixed;top:12px;left:12px;max-width:min(330px,calc(100% - 160px));background:var(--red);padding:10px 14px;border-radius:12px}
+#target{font-size:23px;overflow-wrap:anywhere}
+#stats{position:fixed;left:12px;bottom:12px;display:flex;gap:16px;align-items:end;background:var(--deep);padding:10px 16px;border-radius:12px}
+#stats span{display:block;font-size:13px}#stats .big{font-size:27px;white-space:nowrap}
+#mini{position:fixed;right:12px;top:12px;width:180px;height:180px;border-radius:50%;border:4px solid var(--foam);cursor:pointer}
+#toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);font-size:clamp(22px,4vw,34px);text-align:center;text-shadow:0 3px 0 var(--deep),0 0 14px #000a;pointer-events:none;width:min(90%,700px)}
+#line{position:fixed;left:50%;top:38%;transform:translateX(-50%);width:min(90%,620px);text-align:center;font-size:19px;font-style:italic;color:var(--beer);text-shadow:0 2px 0 var(--deep),0 0 10px #000c;pointer-events:none}
+#snacks{display:flex;gap:8px;justify-content:center;margin-top:10px}#snacks[hidden]{display:none}
+#bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--red);border-radius:16px;padding:14px;text-align:center;width:min(94%,340px)}
+@media(max-width:1400px){#bar{bottom:96px}}
+.screen{position:fixed;inset:0;display:flex;align-items:center;padding:24px clamp(20px,6vw,90px);background:linear-gradient(90deg,#4a0f12f5 0,#4a0f12d9 min(520px,60%),#4a0f1200);overflow:auto;touch-action:auto}
+.screen>div{max-width:470px;margin:auto 0}
+.screen h1,.screen h2{font-size:clamp(38px,7vw,64px);color:var(--foam)}
+.screen p{margin:14px 0}.screen dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 16px;margin:16px 0}
+dt{color:var(--beer)}dd{margin:0}
+.fine{font-size:13px;font-weight:500}.fine a{color:inherit}
+progress{width:100%;height:14px;accent-color:var(--beer)}
+#map{position:fixed;inset:0;background:var(--deep);touch-action:auto}
+#mapc{width:100%;height:100%;cursor:pointer}#map button{background:var(--red);position:absolute;right:16px;top:16px}
+#touch,.touch{display:none}
+#stick{position:fixed;right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);padding:28px 20px 18px 28px;touch-action:none;-webkit-touch-callout:none}
+.base{position:relative;width:156px;height:156px;border-radius:50%;background:#4a0f12b0;border:3px solid #fff8ea90;pointer-events:none;font-size:13px;line-height:1}
+.base span{position:absolute;left:0;right:0;text-align:center;top:9px}.base span+span{top:auto;bottom:9px}
+.base i{position:absolute;top:50%;left:9px;margin-top:-9px;border:9px solid transparent;border-right:13px solid var(--foam);border-left:0}.base i+i{left:auto;right:9px;border-right:0;border-left:13px solid var(--foam)}
+.knob{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;border-radius:50%;background:var(--beer);box-shadow:0 2px 8px #0008}
+#tools{position:fixed;top:calc(12px + env(safe-area-inset-top));right:calc(124px + env(safe-area-inset-right));grid-auto-flow:column;gap:8px}
+#tools button{background:#4a0f12cc;padding:8px 12px}
+@media(max-width:600px){#mini{width:124px;height:124px}#stats{right:12px;gap:6px;justify-content:space-between;padding:8px 10px}#stats .big{font-size:17px}#target{font-size:19px}}
+@media(pointer:coarse){
+#touch{display:block}.touch{display:grid}.mouse{display:none!important}
+#mini{width:100px;height:100px;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right))}
+#top{top:calc(12px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));max-width:min(260px,calc(100% - 136px));padding:7px 12px;font-size:13px}#target{font-size:19px}
+#stats{top:calc(94px + env(safe-area-inset-top));bottom:auto;left:calc(12px + env(safe-area-inset-left));right:auto;gap:12px;padding:6px 12px}
+#stats span{font-size:11px}#stats .big{font-size:18px}#stats>:nth-child(3),#stats>:nth-child(6),#stats>:nth-child(7){display:none}
+#bar{bottom:calc(12px + env(safe-area-inset-bottom));width:min(300px,100vw - 404px);padding:10px}#barname{font-size:19px!important;margin-bottom:8px!important}#beer{min-height:56px;padding:8px 24px}#snacks button{min-height:50px}
+#toast{font-size:20px;top:18%}#line{font-size:16px;top:33%}
+.screen{padding:16px max(20px,env(safe-area-inset-left))}.screen>div{max-width:560px}.screen h1,.screen h2{font-size:34px}.screen p{margin:8px 0;font-size:14px;line-height:1.35}
+#start,#again{position:sticky;bottom:0}
+}
+@media(pointer:coarse) and (orientation:portrait){
+#tools{top:calc(120px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));grid-auto-flow:row}
+#bar{bottom:auto;top:calc(150px + env(safe-area-inset-top));left:12px;transform:none;width:calc(100% - 128px);max-width:300px}#beer{width:100%;font-size:20px;padding:8px}#snacks button{flex:1;padding:8px 4px}
+#toast{top:42%}#line{top:50%}
+}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D pohľad na Banskú Bystricu"></canvas>
+<div id="hud" hidden>
+  <div id="touch"><div id="stick"><div class="base"><span>Plyn</span><span>Brzda</span><i></i><i></i><div class="knob"></div></div></div></div>
+  <div id="top"><div id="street">Europa SC</div><div id="target" class="big"></div><div id="dist"></div></div>
+  <canvas id="mini" width="360" height="360" aria-label="Minimapa, kliknutím otvoríš mapu"></canvas>
+  <div id="stats">
+    <div><span>km/h</span><div id="speed" class="big">0</div></div>
+    <div><span>Promile</span><div id="prom" class="big">0,00</div></div>
+    <div><span>Volant</span><div id="hand" class="big">100 %</div></div>
+    <div><span>Pivá</span><div id="beers" class="big">0</div></div>
+    <div><span>Krčmy</span><div id="count" class="big">0/7</div></div>
+    <div><span>Body</span><div id="score" class="big">0</div></div>
+    <div><span>Auto</span><div id="health" class="big">100 %</div></div>
+  </div>
+  <div id="bar" hidden><div id="barname" class="big" style="display:block;font-size:24px;margin:0 0 10px"></div>
+    <button id="beer" class="go">Dať si pivo (E)</button>
+    <div id="snacks"><button id="chips">Čipsy (R)</button><button id="cheese">Korbáčik (F)</button></div></div>
+  <div id="tools" class="touch"><button id="unstick">Na cestu</button><button id="pause">Pauza</button></div>
+</div>
+<div id="line" aria-live="off"></div>
+<div id="toast" class="big" role="status"></div>
+<div id="map" hidden><canvas id="mapc" aria-label="Mapa mesta"></canvas><button id="mapx">Zavrieť mapu</button></div>
+<section id="intro" class="screen"><div>
+  <h1>Bystrica po krčmách</h1>
+  <p>Začínaš pri Europa SC. Prvé pivo je v Bernardovom dvore, potom Klubovňa, Mefisto, Bosorka, Krčmička Gól, Pod Lampou a nakoniec Zlatá rudlovská krčmička. V každej aspoň jedno pivo, pokojne aj viac. Čím viac promile, tým horšie auto poslúcha. Pomôžu čipsy alebo korbáčik v krčme a kebab (zelené body na mape): promile ostanú, ale volant poslúcha lepšie, kým nevyhladneš. Vyhráš, keď v poslednej krčme dosiahneš 3 promile. Opitý sa vyhni štátnej hliadke: ak ťa chytí, pokračuješ od krčmy, kde bolo posledné pivo. Rozbité auto ťa stojí 500 bodov.</p>
+  <dl class="touch"><dt>Joystick</dt><dd>do strán zatáčaš, hore plyn, dole brzda; keď stojíš a držíš dole, cúvaš</dd></dl>
+  <dl class="mouse"><dt>W A S D</dt><dd>jazda, fungujú aj šípky</dd><dt>Medzerník</dt><dd>ručná brzda</dd><dt>E</dt><dd>pivo alebo kebab, keď zastavíš</dd><dt>R, F</dt><dd>čipsy, korbáčik v krčme</dd><dt>M</dt><dd>mapa</dd><dt>C, H</dt><dd>kamera, návrat auta na cestu</dd><dt>T, Esc</dt><dd>zvuk, pauza</dd></dl>
+  <div id="loading"><span id="loadtext">Načítavam mesto…</span><progress id="prog" max="100" value="0"></progress></div>
+  <button id="start" class="go" hidden>Ide sa na pivo</button>
+  <p class="fine">Len v hre. Naozaj si zavolaj taxík. Hlas vytvoril počítač (Supertonic 3). Dva grgy: <a href="https://commons.wikimedia.org/wiki/File:Burping10.ogg">Jeuwre</a> a <a href="https://commons.wikimedia.org/wiki/File:Burp.opus">HoTxStrike</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, zostrihané.<br>Mapa a krčmy © prispievatelia <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, terén <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>. Výšky väčšiny budov a fasády sú odhad.</p>
+</div></section>
+<section id="end" class="screen" hidden><div><h2 id="endtitle"></h2><p id="endtext"></p><button id="again" class="go">Ešte jedno kolo</button></div></section>
+<script type="module" src="game.js"></script>
+</body>
+</html>
