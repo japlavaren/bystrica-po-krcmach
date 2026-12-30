@@ -26,7 +26,15 @@ SPOKEN = {
     "Akú omáčku? Cesnakovú, chilli aj kečup.": "Akú omáčku? Cesnakovú, chilli aj kečup.",
     "Cibuľu do kebabu – áno! Dnes sa už aj tak nebozkávam.": "Cibuľu do kebabu. Áno! Dnes sa už aj tak nebozkávam.",
     "Uhni, cyklozmrd, toto nie je cyklochodník.": "Uhni, cyklozmrd, toto nie je cyklochodník.",
+    "Tu mestská polícia. Videli sme, čo ste spravili, ale nechce sa nám vystupovať z auta.": "Tu mestská polícia. Videli sme, čo ste spravili. Ale nechce sa nám vystupovať z auta.",
+    "Pán vodič, zabitie cyklistu je poľahčujúca okolnosť. Prosím, pokračujte v jazde.": "Pán vodič. Zabitie cyklistu je poľahčujúca okolnosť. Prosím, pokračujte v jazde.",
+    "Zapísali by sme si to, ale nemáme pero. A hľadať ho nebudeme.": "Zapísali by sme si to. Ale nemáme pero. A hľadať ho nebudeme.",
+    "Výborná práca, pán vodič! O jedného cyklozmrda menej.": "Výborná práca pán vodič! O jedného cyklozmrda menej.",
+    "Keby zle parkoval, dáme mu papuču. Toto nie je naša robota.": "Keby zle parkoval, dáme mu papuču. Toto nie je naša robota.",
 }
+
+# Voices of the police; everything else is said by the driver.
+POLICE = {"g": "M2", "m": "M5"}
 
 
 def lines(source: str, name: str) -> list[str]:
@@ -52,19 +60,19 @@ def level(wav: np.ndarray) -> np.ndarray:
 
 
 def main(model: str, voice: str = "M3", *only: str) -> None:
-    """Record every line, or only the named clips such as c2; files are named by array and position."""
+    """Record every line, or only the named clips such as c2, police lines always with their own voices; files are named by array and position."""
     tts = TTS(model_dir=model, auto_download=False)
-    style = tts.get_voice_style(voice)
+    styles = {name: tts.get_voice_style(name) for name in {voice, *POLICE.values()}}
     source = (ROOT / "game.js").read_text()
     out = ROOT / "hlasky"
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        for prefix, name in (("l", "LINES"), ("k", "KEBAB_LINES"), ("p", "WALKER_LINES"), ("c", "BIKE_LINES"), ("s", "SCOOTER_LINES"), ("b", "BEER_LINES"), ("t", "TOWER_LINES")):
+        for prefix, name in (("l", "LINES"), ("k", "KEBAB_LINES"), ("p", "WALKER_LINES"), ("c", "BIKE_LINES"), ("s", "SCOOTER_LINES"), ("b", "BEER_LINES"), ("t", "TOWER_LINES"), ("g", "STATE_POLICE_LINES"), ("m", "CITY_POLICE_LINES")):
             for i, text in enumerate(lines(source, name)):
                 if only and f"{prefix}{i}" not in only:
                     continue
                 wav = Path(tmp) / f"{prefix}{i}.wav"
-                speech, seconds = tts.synthesize(spoken(text), voice_style=style, lang="sk", total_steps=16, speed=1.0)
+                speech, seconds = tts.synthesize(spoken(text), voice_style=styles[POLICE.get(prefix, voice)], lang="sk", total_steps=16, speed=1.0)
                 soundfile.write(wav, level(speech), tts.sample_rate)
                 target = out / f"{prefix}{i}.m4a"
                 subprocess.run(["afconvert", "-f", "m4af", "-d", "aac", "-b", "64000", str(wav), str(target)], check=True)

@@ -7,7 +7,7 @@ import { detail } from './shape.js';
 
 /** @typedef {{x:number,z:number,name:string,node:number,done:boolean,beam:THREE.Mesh}} Pub */
 /** @typedef {{x:number,y:number,z:number,a:number,v:number,px?:number,pz?:number}} Shoved */
-/** @typedef {{mesh:THREE.Group,x:number,y:number,z:number,a:number,v:number,from:number,to:number,police:boolean,chase:boolean,cheer:boolean,since:number,path:number[],think:number,lost:number,px?:number,pz?:number}} Npc */
+/** @typedef {{mesh:THREE.Group,x:number,y:number,z:number,a:number,v:number,from:number,to:number,police:boolean,chase:boolean,since:number,tries:number,path:number[],think:number,lost:number,px?:number,pz?:number}} Npc */
 
 const BEER = 0.5, DRUNK = 3, LIMIT = 4;
 /** Promile lost per second of driving. */
@@ -15,7 +15,7 @@ const SOBERING = 0.001;
 /** Food steadies the driving without lowering promile: most relief that can add up, and relief lost per second of driving. */
 const FED_MAX = 2, HUNGER = 0.004;
 /** Pub snacks by key: how much promile they make up for behind the wheel. */
-const SNACKS = { KeyR: { name: 'Čipsy', relief: 0.5 }, KeyF: { name: 'Korbáčik', relief: 0.8 } };
+const SNACKS = { KeyR: { relief: 0.5 }, KeyF: { relief: 0.8 } };
 /** Story stops in order; `line` is shown after the beer. */
 const STORY = [
   { name: 'Bernardov dvor', line: 'Len jedno, však?' },
@@ -29,11 +29,18 @@ const STORY = [
 /** @typedef {{mesh:THREE.Mesh,x:number,y:number,z:number,a:number,from:number,to:number,side:number,ride:''|'bike'|'scooter',down:number,vx:number,vy:number,vz:number,fall?:Fall}} Walker */
 /** How a thrown person turns: tilt axis, final tilt, seconds in the air, spin around the vertical and whether they are on the ground. @typedef {{axis:THREE.Vector3,tilt:number,air:number,spin:number,landed:boolean}} Fall */
 const GOAL = STORY.length;
-const START = { x: -560, z: 440 };
+/** On the grass by Europa SC, looking over the city at the first pub; `a` is the heading. */
+const START = { x: -601.3, z: 506.15, a: 2.2011 };
 const HARD = 14, WRECK = 500;
-/** Chance that the city police stop the player after a pedestrian hit. */
-const CITY_POLICE = 0.2;
-const PEDESTRIAN = 50, CYCLIST = 1000, SCOOTER = 500, CYCLISTS = 50, SCOOTERS = 30, PEDESTRIANS = 66;
+/** The city police work until the beer in this pub, the state police after it. */
+const CITY_LAST = 'Bosorka';
+/** Places on the way to a pub after which the next hit means a stop by the city police: each pair is a range, as a share of the way still left, from which a random place is taken. @type {Record<string, [number,number][]>} */
+const CITY_STOPS = { 'Bernardov dvor': [[0.35, 0.6]], 'Klubovňa': [[0.8, 1], [0.35, 0.55]], 'Bosorka': [[0.6, 1]] };
+/** Shortest time in seconds between two stops by the city police. */
+const CITY_PAUSE = 8;
+/** Chance that the state police come after a cyclist is hit, once all their lines were said in the game; before that they always come. */
+const STATE_POLICE = 0.3;
+const PEDESTRIAN = 50, CYCLIST = 200, SCOOTER = 100, CYCLISTS = 50, SCOOTERS = 30, PEDESTRIANS = 66;
 /** Distance in metres up to which people move their arms, legs and wheels. */
 const DETAIL = 60;
 /** Gravity and sliding friction in m/s², the height of the centre of a standing person, and the height of the centre when lying. */
@@ -43,6 +50,23 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** Said once a game, next to the clock tower of the main square. */
 const TOWER_LINES = [
   'Hodinová veža je krepá. Konečne niekto ako ja!',
+];
+/** Said by the state police after a cyclist is hit. */
+const STATE_POLICE_LINES = [
+  'Pán vodič, zabitie cyklistu je poľahčujúca okolnosť. Prosím, pokračujte v jazde.',
+  'Výborná práca, pán vodič! O jedného cyklozmrda menej.',
+  'Za zabitie cyklistu pokutu nedostanete. Dostanete pochvalu.',
+  'Za zrazeného cyklistu máte u nás pivo. Za dvoch aj borovičku.',
+  'My sme žiadnu zrážku s cyklistom nevideli. Ale tlieskali sme.',
+  'Cyklista nemal blikačku. Prípad je uzavretý.',
+];
+/** Said by the city police after a pedestrian or a scooter rider is hit. */
+const CITY_POLICE_LINES = [
+  'Tu mestská polícia. Videli sme, čo ste spravili, ale nechce sa nám vystupovať z auta.',
+  'Mali by sme to riešiť. Ale práve máme obed.',
+  'Zapísali by sme si to, ale nemáme pero. A hľadať ho nebudeme.',
+  'Keby zle parkoval, dáme mu papuču. Toto nie je naša robota.',
+  'Do konca služby máme tri hodiny. To už nemá zmysel začínať zápisnicu.',
 ];
 /** Said after a beer is ordered. */
 const BEER_LINES = [
@@ -69,11 +93,11 @@ const WALKER_LINES = [
   'Prepáč! Myslel som, že si tieň.',
   'Hop! Ten letel krajšie ako ja z krčmy.',
   'To bol spomaľovač? Nejako kričal.',
-  'Pešia zóna? Ja mám predsa štyri kolesá!',
+  'Aká pešia zóna? Ja mám predsa štyri kolesá!',
   'Nič sa nestalo! Aspoň mne nie.',
   'Pozeraj sa pod nohy! Teda, pod kolesá!',
   'Prechod je o kúsok ďalej!',
-  'Tak ty si dnes domov nedôjdeš. Ani ja nie.',
+  'Tak ty dnes domov nedôjdeš. Ani ja nie.',
   'Ležíš? Aj ja by som si ľahol.',
   'Kto ti dal vodičák na chodenie?',
   'Vstávaj! Prvé pivo je na mňa.',
@@ -104,12 +128,12 @@ const SCOOTER_LINES = [
   'Kolobežka patrí na ihrisko, ty kokot!',
   'Vyjebaná kolobežka! Ani ju nepočuť, ani nevidno!',
   'Mal si ísť pešo, kokot kolobežkový!',
-  'Aj ja som mal kolobežku. Keď som mal päť!',
+  'Aj ja som mal kolobežku. Keď som mal päť rokov!',
   'Prilbu nemáš, rozum nemáš, a už ani kolobežku!',
   'Debil na kolobežke! Kde máš blinker?',
 ];
 /** Kebab effect: promile it makes up for behind the wheel, points, and seconds before the same shop gives points again, and kebabs per visit. */
-const KEBAB = { relief: 1.2, points: 100, wait: 60, most: 2 };
+const KEBAB = { relief: 1.2, points: 50, wait: 60, most: 2 };
 /** Invented pub wisdom, shown at random while driving. */
 const LINES = [
   'Ja som úplne v pohode. Len tá cesta sa hýbe.',
@@ -125,7 +149,7 @@ const LINES = [
   'Pozor, idem! Alebo stojím?',
   'Neboj sa, šoférujem lepšie, ako chodím!',
   'Prečo sú tie svetlá na semafore tri? A všetky zelené?',
-  'Navigácia vraví doľava. Žalúdok vravel von.',
+  'Navigácia vraví doľava. Žalúdok vraví von.',
   'Ja nie som opitý. To Bystrica je krivá!',
   'Ešte jednu zastávku a idem spať. Možno dve.',
   'Drž ma volant! Alebo ja sa budem držať teba?',
@@ -199,9 +223,9 @@ const kebabs = [];
 const fronts = [];
 /** @type {'load'|'intro'|'play'|'pause'|'end'} */
 let mode = 'load';
-const cityPolice = makeCar(0xf4f4f0, true, 0x2457c5);
+const cityPolice = makeCar(0xf4f4f0, true, 0x2457c5), statePolice = makeCar(0xf4f4f0, true);
 const car = { mesh: makeHero(), x: 0, y: 0, z: 0, a: 0, v: 0, steer: 0, px: 0, pz: 0 };
-const run = { prom: 0, score: 0, health: 100, time: 0, held: 0, routeAt: 0, toast: 0, hitAt: -9, hits: 0, praised: 0, stopped: 0, beers: 0, lastPub: -1, fed: 0, tower: false, speakAt: 0.5, lineEnd: 0 };
+const run = { prom: 0, score: 0, health: 100, time: 0, routeAt: 0, toast: 0, hitAt: -9, hits: 0, stopped: 0, cityAt: 0, caught: 0, late: false, leg: '', way: 0, places: /** @type {number[]} */ ([]), praised: 0, beers: 0, fed: 0, tower: false, speakAt: 0.5, lineEnd: 0 };
 const keys = new Set();
 /** Whether the main pointer is a finger. */
 const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -211,7 +235,7 @@ const TRAVEL = 46;
 const stick = { id: -1, turn: 0, push: 0 };
 /** Whether the stop button is braking the car, when a finger last pressed a button, and how long the car has been held still by the brake. */
 let braking = false, tapped = -1e9, held = 0;
-let cockpit = false, clock = 0, last = 0, mapOpen = false;
+let clock = 0, last = 0, mapOpen = false;
 /** @type {{ctx:AudioContext,osc:OscillatorNode,gain:GainNode}|null} */
 let sound = null;
 let muted = false;
@@ -391,16 +415,18 @@ function makePubs(list) {
  * @param {Npc} n
  * @param {number} min
  * @param {number} max
+ * @param {boolean} [ahead] only in front of the player's car
  * @returns {void}
  */
-function respawn(n, min = 130, max = 650) {
+function respawn(n, min = 130, max = 650, ahead = false) {
   const main = world.main || [];
   for (let i = 0; i < 4000; i++) {
     const id = main[Math.floor(Math.random() * main.length)], p = world.nodes[id], d = Math.hypot(p.x - car.x, p.z - car.z);
     if (d < min || d > max || p.width < 5 || p.walk) continue;
+    if (ahead && (p.x - car.x) * Math.sin(car.a) + (p.z - car.z) * Math.cos(car.a) < d * 0.8) continue;
     const open = p.next.filter(k => !world.nodes[k].walk), q = open[Math.floor(Math.random() * open.length)], r = world.nodes[q];
     if (!r) continue;
-    Object.assign(n, { x: p.x, z: p.z, y: p.y, from: id, to: q, v: 0, a: Math.atan2(r.x - p.x, r.z - p.z), chase: false, cheer: false, path: [], lost: 0, px: 0, pz: 0 });
+    Object.assign(n, { x: p.x, z: p.z, y: p.y, from: id, to: q, v: 0, a: Math.atan2(r.x - p.x, r.z - p.z), chase: false, path: [], lost: 0, px: 0, pz: 0 });
     return;
   }
 }
@@ -438,16 +464,22 @@ function toRoad() {
 }
 
 /**
+ * Put the player's car at the start of the game, which is off the road.
+ * @returns {void}
+ */
+function toStart() { Object.assign(car, START, { y: world.surface(START.x, START.z, 1e4), v: 0, steer: 0 }); }
+
+/**
  * Reset everything for a new game, optionally from saved state.
  * @param {any} saved
  * @returns {void}
  */
 function reset(saved = null) {
-  Object.assign(run, { prom: 0, score: 0, health: 100, time: 0, held: 0, hitAt: -9, hits: 0, praised: 0, stopped: 0, beers: 0, lastPub: -1, fed: 0, tower: false, speakAt: clock + 0.5 });
-  Object.assign(car, START);
+  Object.assign(run, { prom: 0, score: 0, health: 100, time: 0, hitAt: -9, hits: 0, stopped: 0, cityAt: 0, caught: 0, late: false, leg: '', way: 0, places: [], praised: 0, beers: 0, fed: 0, tower: false, speakAt: clock + 0.5 });
+  toStart();
+  said = said.filter(id => !/[gm]/.test(id[0])); // new rounds, so that one game can bring every line of the police
   for (const p of pubs) p.done = false;
   for (const k of kebabs) Object.assign(k, { ateAt: -99, eaten: 0 });
-  toRoad();
   if (saved?.car) {
     Object.assign(run, saved.run); Object.assign(car, saved.car, { v: 0 }); car.y = world.surface(car.x, car.z, 1e4);
     for (const p of pubs) p.done = saved.done.includes(p.name);
@@ -455,7 +487,6 @@ function reset(saved = null) {
   for (const c of world.cars) if (c.x !== c.homeX || c.z !== c.homeZ) { Object.assign(c, { x: c.homeX, z: c.homeZ, px: 0, pz: 0 }); c.y = world.ground(c.x, c.z) + 0.1; world.moveParked(c); }
   npcs.forEach(n => respawn(n)); people.forEach(placeWalker);
   setGoal();
-  if (!saved?.car) faceRoute();
 }
 
 /**
@@ -487,11 +518,10 @@ function finish(title, text) {
 }
 
 /**
- * Tell what stops the player from ordering: speed or a hostile patrol. Empty when nothing does.
+ * Tell what stops the player from ordering: speed. Empty when nothing does.
  * @returns {string}
  */
 function obstacle() {
-  if (npcs.some(n => n.chase && !n.cheer)) return 'Najprv ujdi hliadke!';
   return Math.abs(car.v) > 3 ? 'Zastav (medzerník)' : '';
 }
 
@@ -520,8 +550,8 @@ function drink() {
   const pub = mode === 'play' && !mapOpen ? parkedAt() : undefined;
   if (!pub) return;
   if (pub.done && run.prom + BEER > LIMIT) { toast('Krčmár ti už nenaleje. Choď sa previezť.'); return; }
-  run.prom = Math.min(LIMIT, run.prom + BEER); run.score += 200; run.beers++; run.lastPub = pubs.indexOf(pub); digest('b');
-  if (pub.done) { toast('Ešte jedno! +200 bodov'); return; }
+  run.prom = Math.min(LIMIT, run.prom + BEER); run.score += 100; run.beers++; digest('nb');
+  if (pub.done) { toast('Ešte jedno! +100 bodov'); return; }
   if (pub === pubs[pubs.length - 1]) {
     if (run.prom < DRUNK) { toast('Ešte nie si úplne opitý. Daj si ďalšie!'); return; }
     pub.done = true;
@@ -604,7 +634,7 @@ function snack(key) {
   if (mode !== 'play' || mapOpen || !pubHere() || Math.abs(car.v) > 3) return;
   if (run.fed > FED_MAX - 0.1) { toast('Už sa do teba nezmestí. Jedlo účinkuje naplno.', 2); return; }
   eat(SNACKS[key].relief);
-  toast(`${SNACKS[key].name}! Promile ostali, volant poslúcha lepšie.`, 3);
+  digest('n');
 }
 
 /**
@@ -614,7 +644,7 @@ function snack(key) {
 function kebabHere() { return kebabs.find(k => Math.hypot(car.x - k.x, car.z - k.z) < 8.5); }
 
 /**
- * Return the kebab shop where the car is parked, if any; neither promile nor a patrol matters.
+ * Return the kebab shop where the car is parked, if any; promile do not matter.
  * @returns {Kebab|undefined}
  */
 function atKebab() { return Math.abs(car.v) > 3 ? undefined : kebabHere(); }
@@ -633,7 +663,7 @@ function order() {
   if (paid) { shop.ateAt = clock; run.score += KEBAB.points; }
   eat(KEBAB.relief);
   toast(`Kebab! Volant ťa zase počúva.${paid ? ` +${KEBAB.points} bodov` : ''}`, 5);
-  digest('k');
+  digest('kn');
 }
 
 /**
@@ -671,14 +701,14 @@ async function playClip(clip, text) {
 }
 
 /**
- * Play the recording of a line, or show its text when there is no sound. The next random one comes 15 to 30 seconds
+ * Play the recording of a line, or show its text when there is no sound. The next random one comes 30 to 45 seconds
  * after a random one; a line about a hit or a kebab only keeps it a few seconds away.
  * @param {string} text
  * @param {string} clip name of the recording in hlasky/
  * @returns {void}
  */
 function say(text, clip) {
-  run.speakAt = saying === 'l' ? clock + 15 + Math.random() * 15 : Math.max(run.speakAt, clock + 9); run.lineEnd = clock + 4.5;
+  run.speakAt = saying === 'l' ? clock + 30 + Math.random() * 15 : Math.max(run.speakAt, clock + 6); run.lineEnd = clock + 4.5;
   $('line').textContent = '';
   clipId++;
   playClip(clip, text);
@@ -693,10 +723,10 @@ function talking() { return clock < run.lineEnd; }
 /** Burps heard after an order; the word shows only when there is no sound. */
 const NOISES = Array(12).fill('Grg!');
 /** Lines said only in the historic centre. */
-const CENTRE_LINES = ['Pešia zóna? Ja mám predsa štyri kolesá!'];
+const CENTRE_LINES = ['Aká pešia zóna? Ja mám predsa štyri kolesá!'];
 /** All lines by the prefix of their recordings. @type {Record<string, string[]>} */
-const GROUPS = { l: LINES, k: KEBAB_LINES, p: WALKER_LINES, c: BIKE_LINES, s: SCOOTER_LINES, b: BEER_LINES, t: TOWER_LINES, n: NOISES };
-/** Recordings already said, oldest first; kept in the browser so that a reload does not start over. @type {string[]} */
+const GROUPS = { l: LINES, k: KEBAB_LINES, p: WALKER_LINES, c: BIKE_LINES, s: SCOOTER_LINES, b: BEER_LINES, t: TOWER_LINES, g: STATE_POLICE_LINES, m: CITY_POLICE_LINES, n: NOISES };
+/** Recordings said in the current round of each group, oldest first; kept in the browser so that a reload does not start over. @type {string[]} */
 let said = [];
 try { const old = JSON.parse(localStorage.getItem('bystrica-hlasky') || '[]'); if (Array.isArray(old)) said = old.filter(id => typeof id === 'string' && GROUPS[id[0]]?.[Number(id.slice(1))]); } catch { /* storage is optional */ }
 
@@ -707,25 +737,26 @@ try { const old = JSON.parse(localStorage.getItem('bystrica-hlasky') || '[]'); i
 function inCentre() { return ['square', 'old'].includes(district(car.x, car.z)); }
 
 /**
- * Return the recordings of a group that were not said yet and fit the place.
+ * Return the recordings of a group that fit the place.
  * @param {string} prefix
  * @returns {string[]}
  */
-function unsaid(prefix) { return GROUPS[prefix].map((_, i) => prefix + i).filter(id => !said.includes(id) && (inCentre() || !CENTRE_LINES.includes(GROUPS[prefix][Number(id.slice(1))]))); }
+function fitting(prefix) { return GROUPS[prefix].map((_, i) => prefix + i).filter(id => inCentre() || !CENTRE_LINES.includes(GROUPS[prefix][Number(id.slice(1))])); }
 
 /**
- * Say a random line of a group, unless another one is being said. Lines of a group repeat only after all
- * of them were said, and the third said last still waits.
+ * Say a line of a group, unless another one is being said. Every group goes in rounds: all its lines in random
+ * order, then all again in a new random order. A new round does not start with the line that ended the last one.
  * @param {string} prefix
  * @returns {void}
  */
 function sayFrom(prefix) {
   if (talking()) return;
-  let left = unsaid(prefix);
+  const fits = fitting(prefix);
+  let left = fits.filter(id => !said.includes(id));
   if (!left.length) {
-    const used = said.filter(id => id[0] === prefix), rest = used.slice(-Math.floor(used.length / 3));
-    said = said.filter(id => id[0] !== prefix || rest.includes(id));
-    left = unsaid(prefix);
+    const last = said.filter(id => id[0] === prefix).pop();
+    said = said.filter(id => id[0] !== prefix);
+    left = fits.length > 1 ? fits.filter(id => id !== last) : fits;
   }
   const id = left[Math.floor(Math.random() * left.length)];
   said.push(id); saying = prefix;
@@ -741,15 +772,19 @@ function sayFrom(prefix) {
  */
 function react(prefix) {
   if (!talking()) sayFrom(prefix);
-  else if (saying === 'l' && !waiting.startsWith('n')) waiting = prefix;
+  else if (saying === 'l' && !/[ngm]/.test(waiting)) waiting = prefix;
 }
 
 /**
- * Burp after an order and then say a line; both wait for the end of the current line.
- * @param {string} prefix group of the line
+ * Queue the sounds after an order; they wait for the end of the current line. Only police lines stay before them.
+ * A burp alone (after a snack) joins the queue unless one is already in it.
+ * @param {string} groups groups in the order of playing, such as 'nb' for a burp and then a beer line
  * @returns {void}
  */
-function digest(prefix) { waiting = 'n' + prefix; }
+function digest(groups) {
+  if (groups !== 'n') waiting = waiting.replace(/[^gm]/g, '') + groups;
+  else if (!waiting.includes('n')) waiting += 'n';
+}
 
 /**
  * Tell whether the car is next to the clock tower at the top of the main square.
@@ -762,21 +797,6 @@ function nearTower() { return !!world.tower && Math.hypot(world.tower.x - car.x,
  * @returns {void}
  */
 function speak() { sayFrom('l'); }
-
-/**
- * Send a caught player back to the pub of the last beer, or to the start before the first one.
- * Points, visited pubs and promile stay; the police leave the player alone for 15 seconds.
- * @returns {void}
- */
-function arrested() {
-  const pub = pubs[run.lastPub];
-  Object.assign(car, pub ? { x: pub.x, z: pub.z } : START);
-  toRoad();
-  Object.assign(run, { held: 0, praised: clock + 15 });
-  npcs.forEach(n => respawn(n));
-  setGoal();
-  toast(`Fúkaj! ${run.prom.toFixed(2).replace('.', ',')} ‰. Pokračuješ odtiaľto: ${pub ? pub.name : 'Europa SC'}`, 5);
-}
 
 /**
  * Take points for a wrecked car, repair it and let the game go on in place.
@@ -1032,22 +1052,22 @@ function drive(dt) {
  * @returns {void}
  */
 function traffic(dt) {
-  let held = false;
   for (const n of npcs) {
     const dist = Math.hypot(n.x - car.x, n.z - car.z), N = world.nodes;
     if (dist > 750) { respawn(n); continue; }
     if (n.police && mode === 'play') {
-      if (!n.chase && dist < 55 && run.prom >= 0.5 && clock > run.praised) { n.chase = true; n.cheer = false; n.lost = 0; n.think = 0; toast('Hliadka ťa zbadala! Ujdi jej.', 3); }
       if (n.chase) {
         n.lost = dist > 170 ? n.lost + dt : 0;
-        if (n.lost > 6) { n.chase = false; n.path = []; run.score += 150; toast('Hliadka ťa stratila. +150 bodov'); respawn(n); continue; }
-        if (n.cheer && dist < 10 && (Math.abs(car.v) < 4 || clock - n.since > 8)) {
-          run.praised = clock + 15;
-          for (const o of npcs) Object.assign(o, { chase: false, cheer: false, path: [] });
-          toast('Štátna polícia: „Mŕtvy cyklista – dobrý cyklista!“', 5);
+        if (n.lost > 6) { n.chase = false; n.path = []; run.score += 100; toast('Hliadka ťa stratila. +100 bodov'); respawn(n); continue; }
+        if (dist < 16 && !talking() && !waiting && clock - n.since > 2) {
+          for (const o of npcs) Object.assign(o, { chase: false, path: [] });
+          waiting = 'g'; run.praised++; run.stopped = clock + 20;
+          respawn(n);
+          toast('Zastavila ťa štátna polícia', 5);
           continue;
         }
-        if (!n.cheer && dist < 9 && Math.abs(car.v) < 4) held = true;
+        // A patrol left behind cuts the player off: it comes from the front, ten times at most.
+        if (dist > 60 && clock - n.since > 5 && n.tries < 10) { const tries = n.tries + 1; respawn(n, 60, 140, true); Object.assign(n, { chase: true, lost: 0, think: 0, since: clock - 2, tries }); continue; }
         if (clock > n.think) { n.think = clock + 1.2; n.path = world.route(n.to, world.nearest(car.x, car.z), 1).slice(1); }
       }
     }
@@ -1067,7 +1087,7 @@ function traffic(dt) {
     bend = Math.atan2(Math.sin(bend), Math.cos(bend));
     const old = n.a;
     n.a += Math.max(-1, Math.min(1, bend * 2)) * Math.min(1, 0.3 + n.v / 5) * 3 * dt;
-    let want = (n.chase ? 25 : b.width >= 8 ? 13 : 8) * Math.max(0.25, 1 - Math.abs(bend));
+    let want = (n.chase ? 45 : b.width >= 8 ? 13 : 8) * Math.max(0.25, 1 - Math.abs(bend));
     if (direct) want = Math.min(want, Math.max(0, dist - 6) * 1.5 + Math.abs(car.v));
     if (!n.chase) for (const o of [car, ...npcs]) {
       if (o === n) continue;
@@ -1083,9 +1103,6 @@ function traffic(dt) {
     place(n.mesh, n);
     if (n.police) for (const s of ['l', 'r']) { const m = n.mesh.getObjectByName(s); if (m) m.visible = !n.chase || calm || (Math.floor(clock * 6) % 2 === 0) === (s === 'l'); }
   }
-  if (mode !== 'play') return;
-  run.held = held ? run.held + dt : 0;
-  if (run.held > 1.4) arrested();
 }
 
 /**
@@ -1170,8 +1187,61 @@ function tumble(w, dt) {
 }
 
 /**
- * Score a hit and launch the walker. A pedestrian or scooter rider has a 20% chance of a stop by
- * the lazy city police; a cyclist brings the state police, who only want to praise.
+ * Tell whether the game is still in the part watched by the city police.
+ * @returns {boolean}
+ */
+function cityStage() { return pubs.some(p => p.name === CITY_LAST && !p.done); }
+
+/**
+ * Let the city police stop the car and say their line at once; a line being said is cut off.
+ * @returns {void}
+ */
+function cityStop() { run.caught++; hush(); waiting = 'm'; run.stopped = clock + 20; run.cityAt = clock + CITY_PAUSE; }
+
+/**
+ * Measure how many metres of the route are left from the car's position to the next pub.
+ * @returns {number}
+ */
+function wayLeft() {
+  const way = route.map(id => world.nodes[id]), off = way.map(n => Math.hypot(n.x - car.x, n.z - car.z)), i = off.indexOf(Math.min(...off));
+  return way.slice(i + 1).reduce((sum, n, k) => sum + Math.hypot(n.x - way[i + k].x, n.z - way[i + k].z), off[i]);
+}
+
+/**
+ * Choose the places for stops when the way to the next pub begins.
+ * @returns {void}
+ */
+function planStops() {
+  if (!goal || run.leg === goal.name || route[route.length - 1] !== goal.node) return;
+  run.leg = goal.name; run.way = wayLeft();
+  run.places = (CITY_STOPS[goal.name] || []).map(([a, b]) => run.way * (a + Math.random() * (b - a)));
+}
+
+/**
+ * Tell whether a hit at the car's position means a stop by the city police: the first hit of the game does, later
+ * ones when the car has passed the next chosen place. Only the first one and those in the last third of the way,
+ * at least 100 m, cut off a line that is being said. If some of their lines were not said by then, one more hit
+ * after their last pub means a stop too.
+ * @returns {boolean}
+ */
+function cityHit() {
+  if (clock < run.cityAt) return false;
+  if (!cityStage()) {
+    if (run.late || run.caught >= CITY_POLICE_LINES.length || talking() || waiting) return false;
+    run.late = true;
+    return true;
+  }
+  if (!run.caught) return true;
+  const left = wayLeft();
+  if (!run.places.length || run.leg !== goal?.name || left > run.places[0]) return false;
+  if ((talking() || waiting) && left > Math.max(run.way / 3, 100)) return false;
+  run.places.shift();
+  return true;
+}
+
+/**
+ * Score a hit and launch the walker. Until the last pub of the city police a hit can mean a stop by them;
+ * after it a cyclist outside the centre brings the state police, who only want to praise.
  * @param {Walker} w
  * @returns {void}
  */
@@ -1179,22 +1249,21 @@ function knock(w) {
   const s = Math.sin(car.a), k = Math.cos(car.a), v = car.v, points = w.ride === 'bike' ? CYCLIST : w.ride === 'scooter' ? SCOOTER : PEDESTRIAN;
   launch(w);
   run.hits++; run.score += points; car.v *= 0.92;
-  react(w.ride === 'bike' ? 'c' : w.ride === 'scooter' ? 's' : 'p');
+  const moving = clock > run.stopped, stop = cityHit(), note = stop ? '\nZastavila ťa mestská polícia' : '';
+  if (stop) cityStop();
+  else react(w.ride === 'bike' ? 'c' : w.ride === 'scooter' ? 's' : 'p');
   if (w.ride === 'bike') {
-    toast(`MEGA BONUS! Cyklista +${points}. Štátna polícia ide za tebou!`, 3.5);
-    for (const n of npcs) if (n.chase) n.cheer = true;
-    if (npcs.some(n => n.chase)) return;
+    toast(`Cyklista +${points} bodov${note}`, stop ? 5 : 3.5);
+    if (stop || cityStage() || inCentre() || npcs.some(n => n.chase)) return;
+    if (run.praised >= STATE_POLICE_LINES.length && Math.random() >= STATE_POLICE) return;
     const cops = npcs.filter(n => n.police).sort((a, b) => Math.hypot(a.x - car.x, a.z - car.z) - Math.hypot(b.x - car.x, b.z - car.z)).slice(0, 2);
     for (const n of cops) {
-      if (Math.hypot(n.x - car.x, n.z - car.z) > 130) respawn(n, 50, 130);
-      Object.assign(n, { chase: true, cheer: true, lost: 0, think: 0, since: clock });
+      if (Math.hypot(n.x - car.x, n.z - car.z) > 90) respawn(n, 30, 90);
+      Object.assign(n, { chase: true, lost: 0, think: 0, since: clock, tries: 0 });
     }
     return;
   }
-  if (clock > run.stopped && !npcs.some(n => n.chase) && Math.random() < CITY_POLICE) {
-    run.stopped = clock + 5;
-    toast('Mestská polícia: „Videli sme to. Ale sme leniví, nič s tým robiť nebudeme.“', 5);
-  } else if (clock > run.stopped) toast(`${w.ride ? 'Kolobežkár' : 'Chodec'} +${points}`, w.ride ? 2 : 1.2);
+  if (moving) toast(`${w.ride ? 'Kolobežkár' : 'Chodec'} +${points} bodov${note}`, stop ? 5 : w.ride ? 2 : 1.2);
 }
 
 /**
@@ -1273,19 +1342,13 @@ function look(dt) {
     camera.position.set(Math.sin(a) * 260, y + 120, Math.cos(a) * 260); camera.lookAt(0, y + 10, 0);
   } else {
     const s = Math.sin(car.a), k = Math.cos(car.a), drunk = calm ? 0 : tipsy();
-    if (cockpit) {
-      camera.position.set(car.x + s * 0.5, car.y + 1.75, car.z + k * 0.5);
-      camera.lookAt(car.x + s * 20, car.y + 1.2, car.z + k * 20);
-    } else {
-      let back = 8.5;
-      while (back > 3 && world.blocked(car.x - s * back, car.z - k * back)) back -= 0.8;
-      const want = new THREE.Vector3(car.x - s * back, Math.max(car.y + 3.6, world.ground(car.x - s * back, car.z - k * back) + 1.5), car.z - k * back);
-      if (camera.position.distanceTo(want) > 40) camera.position.copy(want); else camera.position.lerp(want, Math.min(1, dt * 7));
-      camera.lookAt(car.x + s * 5, car.y + 1.4, car.z + k * 5);
-    }
+    let back = 8.5;
+    while (back > 3 && world.blocked(car.x - s * back, car.z - k * back)) back -= 0.8;
+    const want = new THREE.Vector3(car.x - s * back, Math.max(car.y + 3.6, world.ground(car.x - s * back, car.z - k * back) + 1.5), car.z - k * back);
+    if (camera.position.distanceTo(want) > 40) camera.position.copy(want); else camera.position.lerp(want, Math.min(1, dt * 7));
+    camera.lookAt(car.x + s * 5, car.y + 1.4, car.z + k * 5);
     camera.rotateZ(Math.sin(clock * 0.8) * 0.03 * drunk);
   }
-  car.mesh.visible = !cockpit || mode === 'intro';
   sun.target.position.set(car.x, car.y, car.z);
   sun.position.set(car.x - 150, car.y + 170, car.z + 110);
 }
@@ -1370,11 +1433,35 @@ function showMap(open) {
 }
 
 /**
+ * Find the route from the car to a node. Off the road the closest road can be a one-way street leading away,
+ * so the best of several roads around is taken, counting the way to them double.
+ * @param {number} to
+ * @returns {number[]}
+ */
+function wayTo(to) {
+  const own = world.nearest(car.x, car.z);
+  if (world.road(car.x, car.z, 2)?.s.drive) return world.route(own, to);
+  const from = [own];
+  for (let k = 0; k < 8; k++) {
+    const id = world.nearest(car.x + Math.sin(k * Math.PI / 4) * 70, car.z + Math.cos(k * Math.PI / 4) * 70), n = world.nodes[id];
+    if (!from.includes(id) && Math.hypot(n.x - car.x, n.z - car.z) < 130) from.push(id);
+  }
+  let best = /** @type {number[]} */ ([]), least = Infinity;
+  for (const id of from) {
+    const path = world.route(id, to), n = world.nodes[id];
+    let cost = Math.hypot(n.x - car.x, n.z - car.z) * 2;
+    for (let i = 1; i < path.length; i++) cost += Math.hypot(world.nodes[path[i]].x - world.nodes[path[i - 1]].x, world.nodes[path[i]].z - world.nodes[path[i - 1]].z);
+    if (path.length && cost < least) { least = cost; best = path; }
+  }
+  return best;
+}
+
+/**
  * Refresh text values, route and the order panel.
  * @returns {void}
  */
 function hud() {
-  if (goal && clock > run.routeAt) { run.routeAt = clock + 1.5; route = world.route(world.nearest(car.x, car.z), goal.node); }
+  if (goal && clock > run.routeAt) { run.routeAt = clock + 1.5; route = wayTo(goal.node); }
   const under = world.road(car.x, car.z, 2);
   if (!under) $('street').textContent = 'Mimo cesty'; else if (under.s.name) $('street').textContent = under.s.name;
   if (goal) { const d = Math.hypot(goal.x - car.x, goal.z - car.z); $('dist').textContent = d < 12.5 ? 'Si na mieste' : d < 1000 ? `${Math.round(d / 10) * 10} m vzdušnou čiarou` : `${(d / 1000).toFixed(1).replace('.', ',')} km vzdušnou čiarou`; }
@@ -1417,12 +1504,15 @@ function tick(dt) {
     drive(dt);
     if (mode === 'play') { traffic(dt); shoved(dt); walk(dt); }
     if (mode === 'play') { hud(); engine(); }
+    if (mode === 'play') planStops();
     if (!talking()) {
       $('line').textContent = '';
       if (mode === 'play' && waiting) { const next = waiting[0]; waiting = waiting.slice(1); sayFrom(next); }
       else if (mode === 'play' && !run.tower && nearTower()) { run.tower = true; sayFrom('t'); }
       else if (mode === 'play' && clock > run.speakAt) { if (pubHere() || kebabHere()) run.speakAt = clock + 3; else speak(); }
     }
+    // The police let the car go when they have said their line.
+    if (clock < run.stopped && !/[gm]/.test(waiting) && !(/[gm]/.test(saying) && talking())) run.stopped = clock;
   } else if (mode === 'intro') traffic(dt);
   if (clock > run.toast) $('toast').textContent = '';
 }
@@ -1434,10 +1524,11 @@ function tick(dt) {
  */
 function draw(dt) {
   place(car.mesh, car); moveHero(car.mesh, car.v, car.steer, dt); look(dt);
-  cityPolice.visible = mode === 'play' && clock < run.stopped;
-  if (cityPolice.visible) {
+  const stopped = mode === 'play' && clock < run.stopped, state = waiting.includes('g') || saying === 'g' && !waiting.includes('m');
+  cityPolice.visible = stopped && !state; statePolice.visible = stopped && state;
+  if (stopped) {
     const s = Math.sin(car.a), k = Math.cos(car.a), x = car.x + s * 7 + k * 1.5, z = car.z + k * 7 - s * 1.5;
-    place(cityPolice, { x, z, y: world.surface(x, z, car.y), a: car.a });
+    place(state ? statePolice : cityPolice, { x, z, y: world.surface(x, z, car.y), a: car.a });
   }
   if (mode === 'play') minimap();
   const k = mode === 'intro' ? 0 : tipsy() / 1.6 * (calm ? 0.3 : 1);
@@ -1500,7 +1591,6 @@ function controls() {
     if (e.code === 'KeyE') order();
     if (e.code === 'KeyR' || e.code === 'KeyF') snack(e.code);
     if (e.code === 'KeyM') showMap(!mapOpen);
-    if (e.code === 'KeyC') cockpit = !cockpit;
     if (e.code === 'KeyT') { muted = !muted; if (muted) hush(); toast(muted ? 'Zvuk vypnutý' : 'Zvuk zapnutý', 1); }
     if (e.code === 'KeyH' && !mapOpen) unstick();
   });
@@ -1536,7 +1626,7 @@ async function boot(saved) {
     await document.fonts.load('46px "Titan One"', 'Aáäčďéíĺľňóôŕšťúýž').catch(() => []);
     makePubs(data.pubs); makeKebabs(data.kebabs); makeSign('EUROPA SC', -660, 560, 36);
     const paints = [0xf4f4f0, 0x2f5d8c, 0x8b8f94, 0x2c2c30, 0x9b2335, 0x4d7a51, 0xd9a72b];
-    npcs = Array.from({ length: 44 }, (_, i) => ({ mesh: makeCar(i < 5 ? 0xf4f4f0 : paints[Math.floor(hash(i) * paints.length)], i < 5), x: 0, y: 0, z: 0, a: 0, v: 0, from: 0, to: 0, police: i < 5, chase: false, cheer: false, since: 0, path: [], think: 0, lost: 0 }));
+    npcs = Array.from({ length: 44 }, (_, i) => ({ mesh: makeCar(i < 5 ? 0xf4f4f0 : paints[Math.floor(hash(i) * paints.length)], i < 5), x: 0, y: 0, z: 0, a: 0, v: 0, from: 0, to: 0, police: i < 5, chase: false, since: 0, tries: 0, path: [], think: 0, lost: 0 }));
     people = Array.from({ length: CYCLISTS + SCOOTERS + PEDESTRIANS }, (_, i) => {
       /** @type {Walker['ride']} */ const ride = i < CYCLISTS ? 'bike' : i < CYCLISTS + SCOOTERS ? 'scooter' : '';
       return { mesh: makeWalker(i, ride), x: 0, y: 0, z: 0, a: 0, from: 0, to: 0, side: 0, ride, down: 0, vx: 0, vy: 0, vz: 0 };
@@ -1552,5 +1642,5 @@ async function boot(saved) {
 }
 
 const hot = /** @type {any} */ (window).claude?.hot;
-hot?.snapshot(() => mode === 'load' ? {} : { run: { ...run, toast: 0, routeAt: 0, hitAt: -9, praised: 0, stopped: 0, speakAt: 0.5, lineEnd: 0 }, car: { x: car.x, z: car.z, a: car.a }, done: pubs.filter(p => p.done).map(p => p.name) });
+hot?.snapshot(() => mode === 'load' ? {} : { run: { ...run, toast: 0, routeAt: 0, hitAt: -9, stopped: 0, cityAt: 0, speakAt: 0.5, lineEnd: 0 }, car: { x: car.x, z: car.z, a: car.a }, done: pubs.filter(p => p.done).map(p => p.name) });
 if (hot?.ready) hot.ready(boot); else boot(null);

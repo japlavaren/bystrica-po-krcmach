@@ -1,4 +1,4 @@
-Bystrica po krčmách – hlášky (75)
+Bystrica po krčmách – hlášky (86)
 
 Náhodné počas jazdy (25)
 1. Ja som úplne v pohode. Len tá cesta sa hýbe.
@@ -14,7 +14,7 @@ Náhodné počas jazdy (25)
 11. Pozor, idem! Alebo stojím?
 12. Neboj sa, šoférujem lepšie, ako chodím!
 13. Prečo sú tie svetlá na semafore tri? A všetky zelené?
-14. Navigácia vraví doľava. Žalúdok vravel von.
+14. Navigácia vraví doľava. Žalúdok vraví von.
 15. Ja nie som opitý. To Bystrica je krivá!
 16. Ešte jednu zastávku a idem spať. Možno dve.
 17. Drž ma volant! Alebo ja sa budem držať teba?
@@ -40,11 +40,11 @@ Zrazený chodec (14)
 1. Prepáč! Myslel som, že si tieň.
 2. Hop! Ten letel krajšie ako ja z krčmy.
 3. To bol spomaľovač? Nejako kričal.
-4. Pešia zóna? Ja mám predsa štyri kolesá! (iba v centre)
+4. Aká pešia zóna? Ja mám predsa štyri kolesá! (iba v centre)
 5. Nič sa nestalo! Aspoň mne nie.
 6. Pozeraj sa pod nohy! Teda, pod kolesá!
 7. Prechod je o kúsok ďalej!
-8. Tak ty si dnes domov nedôjdeš. Ani ja nie.
+8. Tak ty dnes domov nedôjdeš. Ani ja nie.
 9. Ležíš? Aj ja by som si ľahol.
 10. Kto ti dal vodičák na chodenie?
 11. Vstávaj! Prvé pivo je na mňa.
@@ -73,7 +73,7 @@ Zrazený kolobežkár (7)
 2. Kolobežka patrí na ihrisko, ty kokot!
 3. Vyjebaná kolobežka! Ani ju nepočuť, ani nevidno!
 4. Mal si ísť pešo, kokot kolobežkový!
-5. Aj ja som mal kolobežku. Keď som mal päť!
+5. Aj ja som mal kolobežku. Keď som mal päť rokov!
 6. Prilbu nemáš, rozum nemáš, a už ani kolobežku!
 7. Debil na kolobežke! Kde máš blinker?
 
@@ -88,3 +88,18 @@ Po objednaní piva (7)
 
 Pri hodinovej veži, raz za hru (1)
 1. Hodinová veža je krepá. Konečne niekto ako ja!
+
+Štátna polícia, po zrazení cyklistu, až po pive v Bosorke (6)
+1. Pán vodič, zabitie cyklistu je poľahčujúca okolnosť. Prosím, pokračujte v jazde.
+2. Výborná práca, pán vodič! O jedného cyklozmrda menej.
+3. Za zabitie cyklistu pokutu nedostanete. Dostanete pochvalu.
+4. Za zrazeného cyklistu máte u nás pivo. Za dvoch aj borovičku.
+5. My sme žiadnu zrážku s cyklistom nevideli. Ale tlieskali sme.
+6. Cyklista nemal blikačku. Prípad je uzavretý.
+
+Mestská polícia, po zrazení chodca alebo kolobežkára, do piva v Bosorke (5)
+1. Tu mestská polícia. Videli sme, čo ste spravili, ale nechce sa nám vystupovať z auta.
+2. Mali by sme to riešiť. Ale práve máme obed.
+3. Zapísali by sme si to, ale nemáme pero. A hľadať ho nebudeme.
+4. Keby zle parkoval, dáme mu papuču. Toto nie je naša robota.
+5. Do konca služby máme tri hodiny. To už nemá zmysel začínať zápisnicu.

@@ -118,6 +118,8 @@ KEBABS = [
     ("Da Luigi", 48.7355, 19.14685),
     ("Déjà Vu", 48.73429, 19.14372),
     ("Ozay Kebab", 48.73223, 19.14081),
+    # The second Ozay, Kapitulská 12.
+    ("Ozay Kebab", 48.73483, 19.14748),
     ("Street Food Aligator", 48.73935, 19.15451),
     ("Aga Big Kebab", 48.7375, 19.15544),
     ("Kebab Trieda SNP", 48.73799, 19.16237),
